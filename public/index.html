@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta id="theme-color-meta" name="theme-color" content="#F6F8FC">
+  <title>DKZ MCP 统一网关</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="aurora-stage" aria-hidden="true">
+    <div class="aurora-blob blob-1"></div>
+    <div class="aurora-blob blob-2"></div>
+    <div class="aurora-blob blob-3"></div>
+    <div class="aurora-blob blob-4"></div>
+  </div>
+
+  <!-- Boot Screen -->
+  <section id="boot-view" class="gate-screen" aria-live="polite">
+    <div class="boot-pill lg-panel">
+      <span class="pulse-dot" aria-hidden="true"></span>
+      <span>正在连接 DKZ MCP 统一网关</span>
+    </div>
+  </section>
+
+  <!-- SSO Gate -->
+  <section id="gate-view" class="gate-screen" hidden>
+    <div class="gate-card lg-panel">
+      <div class="brand-emblem" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="14" cy="14" r="3"/>
+          <circle cx="7" cy="8.5" r="2"/>
+          <circle cx="21" cy="8.5" r="2"/>
+          <circle cx="7" cy="19.5" r="2"/>
+          <circle cx="21" cy="19.5" r="2"/>
+          <path d="M9 10l3 2.5M19 10l-3 2.5M9 18l3-2.5M19 18l-3-2.5"/>
+        </svg>
+      </div>
+      <h1 id="gate-title">DKZ MCP 统一网关</h1>
+      <p id="gate-copy" class="gate-copy">使用 dkz12345 主人账号登录，统一管理 NBD、Game Hub、Unfortunately、ClawDrop 与 PLOS 的全部 MCP 工具与密钥。</p>
+      <button id="gate-primary" class="btn btn-primary btn-hero" type="button">使用 dkz12345 账号进入</button>
+    </div>
+  </section>
+
+  <!-- OAuth Consent View (/oauth/consent?req=...) -->
+  <section id="consent-view" class="gate-screen" hidden>
+    <div class="consent-card lg-panel">
+      <header class="consent-head">
+        <div class="brand-lockup">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="10" cy="10" r="2.2"/>
+              <path d="M5 6.5 8.2 8.8M15 6.5 11.8 8.8M5 13.5 8.2 11.2M15 13.5 11.8 11.2"/>
+            </svg>
+          </span>
+          <div>
+            <strong>授权外部 AI 客户端</strong>
+            <span class="muted-sm">DKZ12345 Unified MCP Hub</span>
+          </div>
+        </div>
+        <button id="consent-theme-btn" class="glass-icon theme-trigger" type="button" aria-label="外观模式" aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/></svg>
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z"/></svg>
+          <svg class="icon-system" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="9.5" rx="2"/><path d="M7.5 16.5h5M10 13.5v3"/></svg>
+        </button>
+      </header>
+
+      <div id="consent-error" class="alert-box error" hidden></div>
+
+      <div id="consent-body" class="consent-body">
+        <div class="consent-client">
+          <span class="pill-tag">OAuth 2.1 · PKCE S256</span>
+          <h2 id="consent-client-name">正在读取请求…</h2>
+          <p id="consent-client-meta" class="mono muted-sm"></p>
+        </div>
+
+        <div class="consent-group">
+          <span class="group-label">授予权限范围</span>
+          <label class="check-row"><input id="consent-scope-read" type="checkbox" checked> <span><strong>读取（read）</strong> — 查看各站记录、文件、游戏状态与学习计划</span></label>
+          <label class="check-row"><input id="consent-scope-write" type="checkbox" checked> <span><strong>写入（write）</strong> — 记录、上传、修改、分享与运维操作</span></label>
+        </div>
+
+        <div class="consent-group">
+          <span class="group-label">开放站点范围</span>
+          <div id="consent-sites" class="chip-grid"></div>
+        </div>
+
+        <div class="consent-actions">
+          <button id="consent-deny" class="btn btn-ghost" type="button">拒绝</button>
+          <button id="consent-approve" class="btn btn-primary" type="button">确认授权并继续</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Owner Console -->
+  <div id="app-view" class="hub-shell" hidden>
+    <header class="topbar lg-panel">
+      <div class="brand-lockup">
+        <span class="brand-glyph" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <circle cx="10" cy="10" r="2.2"/>
+            <path d="M5 6.5 8.2 8.8M15 6.5 11.8 8.8M5 13.5 8.2 11.2M15 13.5 11.8 11.2"/>
+          </svg>
+        </span>
+        <div>
+          <span class="brand-title">DKZ MCP Hub</span>
+          <span id="endpoint-badge" class="mono endpoint-chip">https://mcp.dkz12345.com/mcp</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="copy-endpoint" class="btn btn-secondary btn-sm" type="button">复制地址</button>
+        <button id="theme-toggle" class="glass-icon theme-trigger" type="button" aria-label="外观模式" aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/></svg>
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z"/></svg>
+          <svg class="icon-system" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="9.5" rx="2"/><path d="M7.5 16.5h5M10 13.5v3"/></svg>
+        </button>
+        <button id="refresh-btn" class="glass-icon" type="button" aria-label="刷新" title="刷新">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16.25 10a6.25 6.25 0 1 1-1.6-4.2"/><path d="M16.25 3.75v2.9h-2.9"/></svg>
+        </button>
+        <button id="logout-btn" class="glass-icon" type="button" aria-label="退出登录" title="退出登录">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 16.25H5a1.5 1.5 0 0 1-1.5-1.5V5.25a1.5 1.5 0 0 1 1.5-1.5h2.5"/><path d="M13 13.25 16.25 10 13 6.75"/><path d="M16.25 10H8.25"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 5 Upstream Sites Overview -->
+    <section class="section-block">
+      <div class="section-head">
+        <div>
+          <h1>聚合站点状态</h1>
+          <p class="muted-sm">单一入口统一调度 5 个站点能力，同时保持各站原有独立 MCP 接口兼容。</p>
+        </div>
+        <span id="total-tools-pill" class="pill-tag mono">0 个工具</span>
+      </div>
+      <div id="sites-grid" class="sites-grid"></div>
+    </section>
+
+    <!-- API Keys + Client Snippets -->
+    <section class="split-grid">
+      <article class="panel-card lg-panel">
+        <div class="card-head">
+          <h2>统一 API 密钥</h2>
+          <span class="muted-sm">适用于 Antigravity / Codex / Claude Code</span>
+        </div>
+        <form id="create-key-form" class="key-form">
+          <div class="form-row">
+            <input id="key-name" type="text" required maxlength="80" placeholder="密钥名称，例如 MacBook Codex">
+            <select id="key-days" aria-label="有效期">
+              <option value="90">90 天</option>
+              <option value="365" selected>365 天</option>
+              <option value="">永久</option>
+            </select>
+            <button class="btn btn-primary btn-sm" type="submit">生成密钥</button>
+          </div>
+          <div class="form-checks">
+            <label class="chip-check"><input type="checkbox" name="scope" value="read" checked> <span>read</span></label>
+            <label class="chip-check"><input type="checkbox" name="scope" value="write" checked> <span>write</span></label>
+            <span class="v-sep" aria-hidden="true"></span>
+            <label class="chip-check"><input type="checkbox" name="site" value="nbd" checked> <span>NBD</span></label>
+            <label class="chip-check"><input type="checkbox" name="site" value="games" checked> <span>Games</span></label>
+            <label class="chip-check"><input type="checkbox" name="site" value="uf" checked> <span>UF</span></label>
+            <label class="chip-check"><input type="checkbox" name="site" value="clawdrop" checked> <span>ClawDrop</span></label>
+            <label class="chip-check"><input type="checkbox" name="site" value="plos" checked> <span>PLOS</span></label>
+          </div>
+        </form>
+
+        <div id="new-key-box" class="new-key-box" hidden>
+          <div class="new-key-head">
+            <strong>新密钥已生成（仅展示这一次）</strong>
+            <button id="copy-new-key" class="btn btn-primary btn-sm" type="button">复制密钥</button>
+          </div>
+          <code id="new-key-value" class="mono"></code>
+        </div>
+
+        <div id="keys-list" class="item-list"></div>
+      </article>
+
+      <article class="panel-card lg-panel">
+        <div class="card-head">
+          <h2>客户端接入配置</h2>
+          <div class="tab-pills" role="tablist">
+            <button class="tab-pill active" type="button" data-snippet="claude">Claude Code</button>
+            <button class="tab-pill" type="button" data-snippet="codex">Codex</button>
+            <button class="tab-pill" type="button" data-snippet="oauth">Claude / ChatGPT App</button>
+          </div>
+        </div>
+        <pre id="snippet-code" class="code-box mono"></pre>
+        <div class="card-foot">
+          <span class="muted-sm">OAuth 自动发现已启用（PKCE S256 + CIMD + DCR）</span>
+          <button id="copy-snippet" class="btn btn-secondary btn-sm" type="button">复制配置</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- OAuth Connected Apps + Audit Log -->
+    <section class="split-grid">
+      <article class="panel-card lg-panel">
+        <div class="card-head">
+          <h2>已连接的 OAuth 应用</h2>
+          <span class="muted-sm">通过统一账号授权的远程连接器</span>
+        </div>
+        <div id="grants-list" class="item-list"></div>
+      </article>
+
+      <article class="panel-card lg-panel">
+        <div class="card-head">
+          <h2>最近工具调用审计</h2>
+          <span class="muted-sm">仅记录调用摘要，不记录敏感正文</span>
+        </div>
+        <div id="audit-list" class="audit-list"></div>
+      </article>
+    </section>
+
+    <!-- Full Tool Catalog -->
+    <section class="panel-card lg-panel">
+      <div class="card-head">
+        <h2>全部可用工具目录</h2>
+        <div id="tool-filter-pills" class="tab-pills">
+          <button class="tab-pill active" type="button" data-tool-site="all">全部</button>
+          <button class="tab-pill" type="button" data-tool-site="nbd">NBD</button>
+          <button class="tab-pill" type="button" data-tool-site="games">Games</button>
+          <button class="tab-pill" type="button" data-tool-site="uf">UF</button>
+          <button class="tab-pill" type="button" data-tool-site="clawdrop">ClawDrop</button>
+          <button class="tab-pill" type="button" data-tool-site="plos">PLOS</button>
+        </div>
+      </div>
+      <div id="tools-catalog" class="tools-grid"></div>
+    </section>
+  </div>
+
+  <!-- 3-Mode Theme Popover -->
+  <div id="theme-menu" class="popover-menu lg-panel" hidden role="menu">
+    <button class="menu-item" type="button" data-theme-choice="light" role="menuitem">亮色（默认）</button>
+    <button class="menu-item" type="button" data-theme-choice="dark" role="menuitem">深色</button>
+    <button class="menu-item" type="button" data-theme-choice="system" role="menuitem">跟随系统</button>
+  </div>
+
+  <div id="toast" class="toast lg-panel" role="status" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
