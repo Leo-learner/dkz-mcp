@@ -149,12 +149,16 @@ async function api(path, options = {}) {
   const res = await fetch(path, { ...options, headers });
   if (res.status === 401) {
     showGate('signed-out');
-    throw new Error('Unauthorized');
+    const err = new Error('Unauthorized');
+    err.gateHandled = true;
+    throw err;
   }
   if (res.status === 403) {
     const body = await res.clone().json().catch(() => ({}));
     showGate(body.code === 'NOT_OWNER' ? 'not-owner' : 'reauth');
-    throw new Error('Forbidden');
+    const err = new Error('Forbidden');
+    err.gateHandled = true;
+    throw err;
   }
   return res;
 }
@@ -524,6 +528,6 @@ try {
   } else {
     await loadOverview();
   }
-} catch {
-  showGate('offline');
+} catch (err) {
+  if (!err?.gateHandled) showGate('offline');
 }
