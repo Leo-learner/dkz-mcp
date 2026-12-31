@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseToolLayout, type ToolLayout } from './consolidate.js';
 
 export interface HubConfig {
   host: string;
@@ -14,6 +15,8 @@ export interface HubConfig {
   oauthAllowedClientHosts: string[];
   oauthAllowedRedirectHosts: string[];
   oauthAllowLoopbackRedirect: boolean;
+  /** `compact` (default): grouped action tools; `legacy`: original flat tool list. */
+  toolLayout?: ToolLayout;
   upstreams: {
     nbd: { url: string; hostHeader: string; token: string };
     games: { url: string; hostHeader: string; token: string };
@@ -79,6 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): HubConfig {
       'agent.meta.ai',
     ]),
     oauthAllowLoopbackRedirect: env.OAUTH_ALLOW_LOOPBACK_REDIRECT !== 'false',
+    toolLayout: parseToolLayout(env.MCP_TOOL_LAYOUT),
     upstreams: {
       nbd: {
         url: (env.NBD_MCP_URL?.trim() || 'http://127.0.0.1:3230/mcp'),

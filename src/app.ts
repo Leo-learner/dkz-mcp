@@ -128,20 +128,22 @@ export function createHubApp(config: HubConfig, store: HubStore): HubAppBundle {
   // Owner Web Console APIs
   app.get('/api/hub/overview', requireOwner, async (_req, res, next) => {
     try {
-      const [sites, allTools] = await Promise.all([
-        registry.getSiteStatuses(),
-        registry.getAllTools(false),
-      ]);
+      const sites = await registry.getSiteStatuses();
+      const allTools = await registry.getAllTools(false);
+      const exposedTools = await registry.getExposedTools(false);
       res.set('Cache-Control', 'no-store').json({
         ok: true,
         mcpEndpoint: mcpResource,
-        totalTools: allTools.length,
+        toolLayout: registry.toolLayout,
+        totalTools: exposedTools.length,
+        totalOperations: allTools.length,
         sites,
-        tools: allTools.map((t) => ({
+        tools: exposedTools.map((t) => ({
           name: t.name,
           site: t.site,
           description: t.description,
           requiresWrite: t.requiresWrite,
+          ...(t.actions ? { actions: t.actions.map((a) => a.action) } : {}),
         })),
         apiKeys: store.listApiKeys(),
         oauthGrants: store.listOAuthGrants(),

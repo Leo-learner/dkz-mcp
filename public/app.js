@@ -194,8 +194,20 @@ function renderToolsCatalog() {
     head.append(name, badge);
     const desc = document.createElement('p');
     desc.className = 'tool-desc';
-    desc.textContent = t.description;
+    // Grouped tools carry a multi-line action list; show the summary line + action chips.
+    desc.textContent = String(t.description || '').split('\n')[0];
     card.append(head, desc);
+    if (Array.isArray(t.actions) && t.actions.length) {
+      const actions = document.createElement('div');
+      actions.className = 'tool-actions';
+      for (const a of t.actions) {
+        const chip = document.createElement('code');
+        chip.className = 'tool-action mono';
+        chip.textContent = a;
+        actions.append(chip);
+      }
+      card.append(actions);
+    }
     frag.append(card);
   }
   toolsCatalog.append(frag);
@@ -204,7 +216,9 @@ function renderToolsCatalog() {
 function renderOverview() {
   if (!overviewData) return;
   endpointBadge.textContent = overviewData.mcpEndpoint;
-  totalToolsPill.textContent = `${overviewData.totalTools} 个工具`;
+  totalToolsPill.textContent = overviewData.totalOperations && overviewData.totalOperations !== overviewData.totalTools
+    ? `${overviewData.totalTools} 个工具 · ${overviewData.totalOperations} 项操作`
+    : `${overviewData.totalTools} 个工具`;
 
   // Sites grid
   sitesGrid.replaceChildren();
@@ -232,7 +246,9 @@ function renderOverview() {
     prefix.textContent = `${s.prefix}*`;
     const count = document.createElement('span');
     count.className = 'mono';
-    count.textContent = `${s.toolCount} 工具`;
+    count.textContent = s.operationCount && s.operationCount !== s.toolCount
+      ? `${s.toolCount} 工具 / ${s.operationCount} 操作`
+      : `${s.toolCount} 工具`;
     meta.append(prefix, count);
 
     card.append(top, sub, meta);

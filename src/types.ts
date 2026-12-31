@@ -37,7 +37,16 @@ export interface UnifiedTool {
   annotations?: ToolAnnotation;
   requiresWrite: boolean;
   execute: (args: Record<string, unknown>, principal: Principal) => Promise<McpCallResult>;
+  /** Present on consolidated group tools: action -> underlying flat tool name. */
+  actions?: Array<{ action: string; tool: string }>;
+  /** Present on consolidated group tools: resolve `action` to the concrete flat tool. */
+  dispatch?: (args: Record<string, unknown>) => DispatchResult;
 }
+
+/** Resolution of a grouped call to the concrete flat tool. */
+export type DispatchResult =
+  | { ok: true; target: UnifiedTool; args: Record<string, unknown> }
+  | { ok: false; error: string };
 
 export interface UnifiedPrompt {
   name: string;

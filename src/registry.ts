@@ -12,9 +12,10 @@ import {
   type UnifiedResource,
   type UnifiedTool,
 } from './types.js';
+import { consolidateTools, type ToolLayout } from './consolidate.js';
 import { createAlgomindAdapter } from './adapters/algomind.js';
 import { createClawDropAdapter } from './adapters/clawdrop.js';
-import { defineTool } from './adapters/helpers.js';
+import { defineTool, errResult } from './adapters/helpers.js';
 import { createMcpProxyAdapter } from './adapters/mcp-proxy.js';
 import { createPlosAdapter } from './adapters/plos.js';
 import { createUnfortunatelyAdapter } from './adapters/unfortunately.js';
@@ -26,7 +27,10 @@ export interface SiteStatus {
   domain: string;
   prefix: string;
   ok: boolean;
+  /** Tools exposed to MCP clients for this site (after consolidation). */
   toolCount: number;
+  /** Underlying fine-grained operations (original flat tools). */
+  operationCount: number;
   error?: string;
 }
 
@@ -39,9 +43,12 @@ export class UnifiedRegistry {
   private readonly plosAdapter;
   private readonly algomindAdapter;
   private readonly hubTool: UnifiedTool;
+  readonly toolLayout: ToolLayout;
+  private exposedCache: { flat: UnifiedTool[]; exposed: UnifiedTool[] } | null = null;
 
   constructor(config: HubConfig, store: HubStore) {
     this.store = store;
+    this.toolLayout = config.toolLayout ?? 'compact';
     const signer = createOwnerJwtSigner({
       privateKeyPem: config.authPrivateKeyPem,
       publicKeyPem: config.authPublicKeyPem,
@@ -99,10 +106,13 @@ export class UnifiedRegistry {
       inputSchema: { type: 'object', properties: {} },
       handler: async () => {
         const statuses = await this.getSiteStatuses();
+        const flat = await this.getAllTools(false);
         return {
           gateway: 'dkz-mcp',
           time: new Date().toISOString(),
-          totalTools: statuses.reduce((acc, s) => acc + s.toolCount, 0) + 1,
+          toolLayout: this.toolLayout,
+          totalTools: this.exposeTools(flat).length,
+          totalOperations: flat.length,
           sites: statuses,
         };
       },
@@ -125,6 +135,7 @@ export class UnifiedRegistry {
     return true;
   }
 
+  /** Original fine-grained tools from all adapters (execution backend). */
   async getAllTools(forceRefresh = false): Promise<UnifiedTool[]> {
     const [nbdTools, gamesTools] = await Promise.all([
       this.nbdProxy.getTools(forceRefresh),
@@ -141,9 +152,36 @@ export class UnifiedRegistry {
     ];
   }
 
+  /** Apply the configured layout; memoized on the identity of the flat tools. */
+  private exposeTools(flat: UnifiedTool[]): UnifiedTool[] {
+    if (this.toolLayout === 'legacy') return flat;
+    const cached = this.exposedCache;
+    if (cached && cached.flat.length === flat.length && cached.flat.every((t, i) => t === flat[i])) {
+      return cached.exposed;
+    }
+    const exposed = consolidateTools(flat);
+    this.exposedCache = { flat, exposed };
+    return exposed;
+  }
+
+  /** Tools listed to MCP clients (compact groups by default). */
+  async getExposedTools(forceRefresh = false): Promise<UnifiedTool[]> {
+    return this.exposeTools(await this.getAllTools(forceRefresh));
+  }
+
   async listToolsFor(principal: Principal): Promise<UnifiedTool[]> {
-    const all = await this.getAllTools(false);
-    return all.filter((t) => this.canUseTool(principal, t));
+    const exposed = await this.getExposedTools(false);
+    return exposed.filter((t) => this.canUseTool(principal, t));
+  }
+
+  /**
+   * Find a callable tool by name: exposed tools first, then the original flat
+   * names (hidden legacy aliases, still permission-checked).
+   */
+  private async findCallable(principal: Principal, name: string, forceRefresh: boolean): Promise<UnifiedTool | undefined> {
+    const flat = await this.getAllTools(forceRefresh);
+    const permitted = (t: UnifiedTool) => t.name === name && this.canUseTool(principal, t);
+    return this.exposeTools(flat).find(permitted) ?? flat.find(permitted);
   }
 
   async callToolFor(
@@ -151,41 +189,56 @@ export class UnifiedRegistry {
     name: string,
     args: Record<string, unknown>,
   ): Promise<McpCallResult | null> {
-    let visible = await this.listToolsFor(principal);
-    let tool = visible.find((t) => t.name === name);
-    if (!tool && (name.startsWith('nbd_') || name.startsWith('games_'))) {
+    const isProxied = name.startsWith('nbd_') || name.startsWith('games_');
+    let tool = await this.findCallable(principal, name, false);
+    if (!tool && isProxied) {
       // Refresh proxy cache once on miss
-      await this.getAllTools(true);
-      visible = await this.listToolsFor(principal);
-      tool = visible.find((t) => t.name === name);
+      tool = await this.findCallable(principal, name, true);
     }
     if (!tool) return null;
 
+    let target = tool;
+    let targetArgs = args;
+    if (tool.dispatch) {
+      let resolved = tool.dispatch(args);
+      if (!resolved.ok && isProxied && typeof args?.action === 'string' && args.action.length > 0) {
+        // Upstream may have added a new operation since the cache was built
+        const refreshed = await this.findCallable(principal, name, true);
+        if (refreshed?.dispatch) resolved = refreshed.dispatch(args);
+      }
+      if (!resolved.ok) {
+        this.audit(principal, tool, false, 0, 'BAD_ACTION');
+        return errResult(resolved.error);
+      }
+      if (!this.canUseTool(principal, resolved.target)) {
+        this.audit(principal, resolved.target, false, 0, 'FORBIDDEN');
+        return errResult(`Action not permitted for this credential: ${resolved.target.name}`);
+      }
+      target = resolved.target;
+      targetArgs = resolved.args;
+    }
+
     const started = Date.now();
     try {
-      const result = await tool.execute(args, principal);
-      this.store.recordAudit({
-        principalKind: principal.kind,
-        principalLabel: principal.label,
-        toolName: tool.name,
-        site: tool.site,
-        ok: !result.isError,
-        durationMs: Date.now() - started,
-        errorCode: result.isError ? 'TOOL_ERROR' : null,
-      });
+      const result = await target.execute(targetArgs, principal);
+      this.audit(principal, target, !result.isError, Date.now() - started, result.isError ? 'TOOL_ERROR' : null);
       return result;
     } catch (err) {
-      this.store.recordAudit({
-        principalKind: principal.kind,
-        principalLabel: principal.label,
-        toolName: tool.name,
-        site: tool.site,
-        ok: false,
-        durationMs: Date.now() - started,
-        errorCode: 'EXCEPTION',
-      });
+      this.audit(principal, target, false, Date.now() - started, 'EXCEPTION');
       throw err;
     }
+  }
+
+  private audit(principal: Principal, tool: UnifiedTool, ok: boolean, durationMs: number, errorCode: string | null): void {
+    this.store.recordAudit({
+      principalKind: principal.kind,
+      principalLabel: principal.label,
+      toolName: tool.name,
+      site: tool.site,
+      ok,
+      durationMs,
+      errorCode,
+    });
   }
 
   async listPromptsFor(principal: Principal): Promise<UnifiedPrompt[]> {
@@ -213,6 +266,8 @@ export class UnifiedRegistry {
       this.plosAdapter.checkHealth(),
       this.algomindAdapter.checkHealth(),
     ]);
+    const flat = await this.getAllTools(false);
+    const exposed = this.exposeTools(flat);
     const map: Record<SiteId, { ok: boolean; toolCount: number; error?: string }> = {
       nbd,
       games,
@@ -225,6 +280,8 @@ export class UnifiedRegistry {
       id,
       ...SITE_META[id],
       ...map[id],
+      toolCount: exposed.filter((t) => t.site === id).length,
+      operationCount: flat.filter((t) => t.site === id).length,
     }));
   }
 }

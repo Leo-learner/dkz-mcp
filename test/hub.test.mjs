@@ -60,6 +60,12 @@ describe('dkz-mcp unified gateway integration', () => {
             tools: [
               { name: 'get_context', description: 'NBD context', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
               { name: 'record_moment', description: 'Record moment', inputSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] }, annotations: { readOnlyHint: false } },
+              { name: 'get_moment', description: '[NBD] Get one moment', inputSchema: { type: 'object', additionalProperties: false, properties: { momentId: { type: 'string', format: 'uuid' } }, required: ['momentId'] }, annotations: { readOnlyHint: true } },
+              { name: 'search_moments', description: '[NBD] Search moments', inputSchema: { type: 'object', properties: { q: { type: 'string' }, limit: { type: 'integer', maximum: 50 } } }, annotations: { readOnlyHint: true } },
+              { name: 'list_lessons', description: '[NBD] List lessons', inputSchema: { type: 'object', properties: { q: { type: 'string' }, limit: { type: 'integer', maximum: 100 } } }, annotations: { readOnlyHint: true } },
+              { name: 'add_note', description: '[NBD] Add note', inputSchema: { type: 'object', properties: { momentId: { type: 'string', format: 'uuid' }, body: { type: 'string' } }, required: ['momentId', 'body'] }, annotations: { readOnlyHint: false, destructiveHint: false } },
+              { name: 'list_due_reviews', description: '[NBD] Compat stub', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
+              { name: 'snooze_review', description: '[NBD] Compat stub', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: false } },
             ],
           },
         }));
@@ -98,6 +104,10 @@ describe('dkz-mcp unified gateway integration', () => {
             tools: [
               { name: 'list_games', description: 'List games', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
               { name: 'publish_game', description: 'Publish game', inputSchema: { type: 'object', properties: { slug: { type: 'string' } } }, annotations: { readOnlyHint: false } },
+              // Annotated as write although grouped as read -> must stay standalone (no permission drift)
+              { name: 'verify_backup', description: 'Verify backup', inputSchema: { type: 'object', properties: { backupId: { type: 'string' } } }, annotations: { readOnlyHint: false } },
+              // Not in any group -> passes through unchanged
+              { name: 'brand_new_tool', description: 'Brand new', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
             ],
           },
         }));
@@ -250,38 +260,98 @@ describe('dkz-mcp unified gateway integration', () => {
 
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
-    for (const expected of ['dkz_hub_status', 'nbd_get_context', 'nbd_record_moment', 'games_list_games', 'uf_create_application', 'clawdrop_upload_text_file', 'plos_get_today', 'algomind_get_catalog', 'algomind_create_model_draft']) {
+    for (const expected of [
+      'dkz_hub_status', 'nbd_get_context', 'nbd_record_moment', 'nbd_query', 'nbd_follow_up',
+      'games_query', 'games_manage_game', 'games_verify_backup', 'games_brand_new_tool',
+      'uf_query', 'uf_manage_application', 'uf_manage_comment',
+      'clawdrop_query', 'clawdrop_manage_file', 'clawdrop_share',
+      'plos_query', 'plos_manage',
+      'algomind_get_context', 'algomind_query', 'algomind_save_draft',
+    ]) {
       assert.ok(names.includes(expected), `Missing tool ${expected}`);
     }
+    // Flat names and hidden compat stubs are omitted from the listing in compact layout
+    for (const hidden of [
+      'nbd_get_moment', 'nbd_list_due_reviews', 'nbd_snooze_review',
+      'games_list_games', 'uf_create_application', 'clawdrop_upload_text_file',
+      'plos_get_today', 'algomind_get_catalog',
+    ]) {
+      assert.ok(!names.includes(hidden), `Flat tool should be hidden: ${hidden}`);
+    }
+    assert.equal(tools.length, 20);
 
-    // Call each site
+    const ufQuery = tools.find((t) => t.name === 'uf_query');
+    assert.deepEqual(ufQuery.inputSchema.required, ['action']);
+    assert.deepEqual(ufQuery.inputSchema.properties.action.enum, [
+      'get_account_status', 'get_application_stats', 'list_applications', 'get_application',
+      'export_applications', 'list_comments', 'list_replies',
+    ]);
+    assert.equal(ufQuery.annotations.readOnlyHint, true);
+    assert.match(ufQuery.description, /- get_application：.*（必填：id）/);
+    const ufManage = tools.find((t) => t.name === 'uf_manage_application');
+    assert.equal(ufManage.annotations.readOnlyHint, false);
+    assert.equal(ufManage.annotations.destructiveHint, true);
+    // Conflicting property schemas are loosened, shared ones kept intact
+    const nbdQuery = tools.find((t) => t.name === 'nbd_query');
+    assert.equal(nbdQuery.inputSchema.properties.limit.maximum, undefined);
+    assert.match(nbdQuery.inputSchema.properties.limit.description, /search_moments\/list_lessons/);
+    assert.equal(nbdQuery.inputSchema.properties.momentId.format, 'uuid');
+    assert.equal(tools.find((t) => t.name === 'games_verify_backup').annotations.readOnlyHint, false);
+
+    // Call each site through the grouped tools
     const hubRes = await client.callTool({ name: 'dkz_hub_status', arguments: {} });
     assert.equal(hubRes.isError, undefined);
     assert.equal(hubRes.structuredContent.sites.length, 6);
     assert.ok(hubRes.structuredContent.sites.every((s) => s.ok));
+    assert.equal(hubRes.structuredContent.toolLayout, 'compact');
+    assert.equal(hubRes.structuredContent.totalTools, 20);
+    assert.ok(hubRes.structuredContent.totalOperations > hubRes.structuredContent.totalTools);
 
     const nbdRes = await client.callTool({ name: 'nbd_get_context', arguments: {} });
     assert.equal(nbdRes.structuredContent.nbdCalled, 'get_context');
 
-    const gamesRes = await client.callTool({ name: 'games_list_games', arguments: {} });
+    // Dispatch: action routes to upstream tool, unrelated args are stripped
+    const momentId = crypto.randomUUID();
+    const nbdGet = await client.callTool({ name: 'nbd_query', arguments: { action: 'get_moment', momentId, q: 'ignored', limit: 3 } });
+    assert.equal(nbdGet.structuredContent.nbdCalled, 'get_moment');
+    assert.deepEqual(nbdGet.structuredContent.args, { momentId });
+
+    const badAction = await client.callTool({ name: 'nbd_query', arguments: { action: 'drop_tables' } });
+    assert.equal(badAction.isError, true);
+    assert.match(badAction.content[0].text, /Valid actions: search_moments, get_moment, list_lessons/);
+
+    const gamesRes = await client.callTool({ name: 'games_query', arguments: { action: 'list_games' } });
     assert.equal(gamesRes.structuredContent.gamesCalled, 'list_games');
 
     const ufRes = await client.callTool({
-      name: 'uf_create_application',
-      arguments: { company: 'Acme', role: 'SWE', kind: 'fulltime', appliedOn: '2026-12-14', status: 'pending' },
+      name: 'uf_manage_application',
+      arguments: { action: 'create_application', company: 'Acme', role: 'SWE', kind: 'fulltime', appliedOn: '2026-12-14', status: 'pending' },
     });
     assert.equal(ufRes.structuredContent.item.company, 'Acme');
 
     const cdRes = await client.callTool({
-      name: 'clawdrop_upload_text_file',
-      arguments: { fileName: 'note.md', content: '# Hello' },
+      name: 'clawdrop_manage_file',
+      arguments: { action: 'upload_text_file', fileName: 'note.md', content: '# Hello' },
     });
     assert.equal(cdRes.structuredContent.file.originalName, 'note.md');
 
-    const plosRes = await client.callTool({ name: 'plos_get_today', arguments: {} });
+    const plosRes = await client.callTool({ name: 'plos_query', arguments: { action: 'get_today' } });
     assert.equal(plosRes.structuredContent.streak, 3);
-    const algRes = await client.callTool({ name: 'algomind_get_catalog', arguments: {} });
+    const algRes = await client.callTool({ name: 'algomind_query', arguments: { action: 'get_catalog' } });
     assert.equal(algRes.structuredContent.total, 1);
+
+    // Legacy flat names and hidden compat stubs remain callable as hidden aliases
+    const legacyPlos = await client.callTool({ name: 'plos_get_today', arguments: {} });
+    assert.equal(legacyPlos.structuredContent.streak, 3);
+    const legacyGames = await client.callTool({ name: 'games_list_games', arguments: {} });
+    assert.equal(legacyGames.structuredContent.gamesCalled, 'list_games');
+    const legacyStub = await client.callTool({ name: 'nbd_list_due_reviews', arguments: {} });
+    assert.equal(legacyStub.structuredContent.nbdCalled, 'list_due_reviews');
+
+    // Audit log records the concrete operation, not the group name
+    const auditNames = store.listAuditLogs(50).map((a) => a.toolName ?? a.tool_name);
+    assert.ok(auditNames.includes('nbd_get_moment'), JSON.stringify(auditNames));
+    assert.ok(auditNames.includes('uf_create_application'));
 
     // Check proxied resource & prompt
     const { resources } = await client.listResources();
@@ -308,13 +378,60 @@ describe('dkz-mcp unified gateway integration', () => {
 
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
-    assert.ok(names.includes('plos_get_today'));
+    assert.ok(names.includes('plos_query'));
     assert.ok(names.includes('nbd_get_context'));
+    assert.ok(names.includes('nbd_query'));
     assert.ok(!names.includes('nbd_record_moment'));
-    assert.ok(!names.includes('plos_generate_plan'));
-    assert.ok(!names.includes('games_list_games'));
-    assert.ok(!names.includes('clawdrop_list_files'));
+    assert.ok(!names.includes('nbd_follow_up'));
+    assert.ok(!names.includes('plos_manage'));
+    assert.ok(!names.includes('games_query'));
+    assert.ok(!names.includes('clawdrop_query'));
+
+    // Hidden legacy names & compat stubs still respect scopes and site allow-lists
+    await assert.rejects(client.callTool({ name: 'plos_generate_plan', arguments: {} }), /not found or not permitted/);
+    await assert.rejects(client.callTool({ name: 'games_list_games', arguments: {} }), /not found or not permitted/);
+    await assert.rejects(client.callTool({ name: 'nbd_snooze_review', arguments: {} }), /not found or not permitted/);
+    await assert.rejects(client.callTool({ name: 'nbd_follow_up', arguments: { action: 'add_note' } }), /not found or not permitted/);
+    const ro = await client.callTool({ name: 'plos_query', arguments: { action: 'get_today' } });
+    assert.equal(ro.structuredContent.streak, 3);
     await client.close();
+  });
+
+  test('write-only NBD key retains standalone nbd_get_context and overview API reports compact metadata', async () => {
+    const { rawKey } = store.createApiKey({ name: 'writeonly-nbd', scopes: ['write'], sites: ['nbd'] });
+    const transport = new StreamableHTTPClientTransport(new URL(`${hubUrl}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${rawKey}` } },
+    });
+    const client = new Client({ name: 'wo-client', version: '1.0.0' });
+    await client.connect(transport);
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name);
+    assert.deepEqual(names, ['dkz_hub_status', 'nbd_get_context', 'nbd_record_moment', 'nbd_follow_up']);
+    await assert.rejects(client.callTool({ name: 'nbd_query', arguments: { action: 'search_moments' } }), /not found or not permitted/);
+    await assert.rejects(client.callTool({ name: 'nbd_search_moments', arguments: {} }), /not found or not permitted/);
+    const ctx = await client.callTool({ name: 'nbd_get_context', arguments: {} });
+    assert.equal(ctx.structuredContent.nbdCalled, 'get_context');
+    const noteRes = await client.callTool({
+      name: 'nbd_follow_up',
+      arguments: { action: 'nbd_add_note', momentId: crypto.randomUUID(), body: 'supplement' },
+    });
+    assert.equal(noteRes.structuredContent.nbdCalled, 'add_note');
+    await client.close();
+
+    // Verify Owner Web Console overview endpoint exposes compact counts + actions
+    const ownerToken = ownerSigner.mint(hubUrl);
+    const ov = await (await fetch(`${hubUrl}/api/hub/overview`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })).json();
+    assert.equal(ov.ok, true);
+    assert.equal(ov.toolLayout, 'compact');
+    assert.equal(ov.totalTools, 20);
+    assert.ok(ov.totalOperations > ov.totalTools);
+    const ufQueryMeta = ov.tools.find((t) => t.name === 'uf_query');
+    assert.ok(Array.isArray(ufQueryMeta.actions) && ufQueryMeta.actions.includes('get_application'));
+    const ufSite = ov.sites.find((s) => s.id === 'uf');
+    assert.equal(ufSite.toolCount, 3);
+    assert.equal(ufSite.operationCount, 13);
   });
 
   test('OAuth 2.1 DCR + PKCE S256 + consent + token rotation + replay revocation works end-to-end', async () => {
@@ -392,8 +509,8 @@ describe('dkz-mcp unified gateway integration', () => {
     const client = new Client({ name: 'oauth-client', version: '1.0.0' });
     await client.connect(transport);
     const { tools } = await client.listTools();
-    assert.ok(tools.some((t) => t.name === 'plos_get_today'));
-    assert.ok(!tools.some((t) => t.name === 'plos_generate_plan'));
+    assert.ok(tools.some((t) => t.name === 'plos_query'));
+    assert.ok(!tools.some((t) => t.name === 'plos_manage'));
     await client.close();
 
     // Rotate refresh token
