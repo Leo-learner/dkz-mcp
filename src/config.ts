@@ -76,6 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): HubConfig {
       'claude.com',
       'chatgpt.com',
       'openai.com',
+      'agent.meta.ai',
     ]),
     oauthAllowLoopbackRedirect: env.OAUTH_ALLOW_LOOPBACK_REDIRECT !== 'false',
     upstreams: {
