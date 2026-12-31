@@ -12,6 +12,7 @@ import {
   type UnifiedResource,
   type UnifiedTool,
 } from './types.js';
+import { createAlgomindAdapter } from './adapters/algomind.js';
 import { createClawDropAdapter } from './adapters/clawdrop.js';
 import { defineTool } from './adapters/helpers.js';
 import { createMcpProxyAdapter } from './adapters/mcp-proxy.js';
@@ -36,6 +37,7 @@ export class UnifiedRegistry {
   private readonly ufAdapter;
   private readonly clawdropAdapter;
   private readonly plosAdapter;
+  private readonly algomindAdapter;
   private readonly hubTool: UnifiedTool;
 
   constructor(config: HubConfig, store: HubStore) {
@@ -83,11 +85,16 @@ export class UnifiedRegistry {
       signer,
     });
 
+    this.algomindAdapter = createAlgomindAdapter({
+      baseUrl: config.upstreams.algomind.baseUrl,
+      token: config.upstreams.algomind.token,
+    });
+
     this.hubTool = defineTool({
       name: 'dkz_hub_status',
       site: 'hub',
       title: 'DKZ 统一 MCP 网关总览',
-      description: '检查 dkz12345.com 全部 5 个子站（NBD、Game Hub、Unfortunately、ClawDrop、PLOS）的实时连通状态与可用工具数量。',
+      description: '检查 dkz12345.com 全部 6 个子站（NBD、Game Hub、Unfortunately、ClawDrop、PLOS、AlgoMind）的实时连通状态与可用工具数量。',
       schema: z.object({}),
       inputSchema: { type: 'object', properties: {} },
       handler: async () => {
@@ -130,6 +137,7 @@ export class UnifiedRegistry {
       ...this.ufAdapter.tools,
       ...this.clawdropAdapter.tools,
       ...this.plosAdapter.tools,
+      ...this.algomindAdapter.tools,
     ];
   }
 
@@ -197,12 +205,13 @@ export class UnifiedRegistry {
   }
 
   async getSiteStatuses(): Promise<SiteStatus[]> {
-    const [nbd, games, uf, clawdrop, plos] = await Promise.all([
+    const [nbd, games, uf, clawdrop, plos, algomind] = await Promise.all([
       this.nbdProxy.checkHealth(),
       this.gamesProxy.checkHealth(),
       this.ufAdapter.checkHealth(),
       this.clawdropAdapter.checkHealth(),
       this.plosAdapter.checkHealth(),
+      this.algomindAdapter.checkHealth(),
     ]);
     const map: Record<SiteId, { ok: boolean; toolCount: number; error?: string }> = {
       nbd,
@@ -210,6 +219,7 @@ export class UnifiedRegistry {
       uf,
       clawdrop,
       plos,
+      algomind,
     };
     return ALL_SITES.map((id) => ({
       id,

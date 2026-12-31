@@ -41,6 +41,7 @@ describe('dkz-mcp unified gateway integration', () => {
   let ufMock;
   let clawdropMock;
   let plosMock;
+  let algomindMock;
   let hubServer;
   let hubUrl;
   let store;
@@ -161,6 +162,19 @@ describe('dkz-mcp unified gateway integration', () => {
     });
 
     // 5. Mock PLOS REST API
+    algomindMock = await listenServer(async (req, res) => {
+      if (req.url === "/api/mcp/v1/context" && req.method === "GET") {
+        res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ service: "AlgoMind", counts: { publishedModels: 14 } }));
+      }
+      if (req.url.startsWith("/api/mcp/v1/catalog") && req.method === "GET") {
+        res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ items: [{ slug: "37-percent-rule", title: "37% 法则" }], total: 1 }));
+      }
+      if (req.url === "/api/mcp/v1/drafts" && req.method === "POST") {
+        res.writeHead(201, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ model: { id: "draft-1", status: "draft" } }));
+      }
+      res.writeHead(404, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ error: "not found" }));
+    });
+
     plosMock = await listenServer(async (req, res) => {
       if (req.url === '/api/ping') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
       if (req.url === '/api/today') {
@@ -196,6 +210,7 @@ describe('dkz-mcp unified gateway integration', () => {
         uf: { baseUrl: ufMock.url, origin: 'https://unfortunately.dkz12345.com', adminKey: '' },
         clawdrop: { baseUrl: clawdropMock.url, origin: 'https://clawdrop.dkz12345.com' },
         plos: { baseUrl: plosMock.url, origin: 'https://plos.dkz12345.com' },
+        algomind: { baseUrl: algomindMock.url, token: 'test-algomind-token' },
       },
     };
 
@@ -213,7 +228,7 @@ describe('dkz-mcp unified gateway integration', () => {
   });
 
   after(async () => {
-    for (const s of [hubServer, nbdMock?.server, gamesMock?.server, ufMock?.server, clawdropMock?.server, plosMock?.server]) {
+    for (const s of [hubServer, nbdMock?.server, gamesMock?.server, ufMock?.server, clawdropMock?.server, plosMock?.server, algomindMock?.server]) {
       if (s) await new Promise((r) => s.close(r));
     }
     store?.close();
@@ -235,14 +250,14 @@ describe('dkz-mcp unified gateway integration', () => {
 
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
-    for (const expected of ['dkz_hub_status', 'nbd_get_context', 'nbd_record_moment', 'games_list_games', 'uf_create_application', 'clawdrop_upload_text_file', 'plos_get_today']) {
+    for (const expected of ['dkz_hub_status', 'nbd_get_context', 'nbd_record_moment', 'games_list_games', 'uf_create_application', 'clawdrop_upload_text_file', 'plos_get_today', 'algomind_get_catalog', 'algomind_create_model_draft']) {
       assert.ok(names.includes(expected), `Missing tool ${expected}`);
     }
 
     // Call each site
     const hubRes = await client.callTool({ name: 'dkz_hub_status', arguments: {} });
     assert.equal(hubRes.isError, undefined);
-    assert.equal(hubRes.structuredContent.sites.length, 5);
+    assert.equal(hubRes.structuredContent.sites.length, 6);
     assert.ok(hubRes.structuredContent.sites.every((s) => s.ok));
 
     const nbdRes = await client.callTool({ name: 'nbd_get_context', arguments: {} });
@@ -265,6 +280,8 @@ describe('dkz-mcp unified gateway integration', () => {
 
     const plosRes = await client.callTool({ name: 'plos_get_today', arguments: {} });
     assert.equal(plosRes.structuredContent.streak, 3);
+    const algRes = await client.callTool({ name: 'algomind_get_catalog', arguments: {} });
+    assert.equal(algRes.structuredContent.total, 1);
 
     // Check proxied resource & prompt
     const { resources } = await client.listResources();

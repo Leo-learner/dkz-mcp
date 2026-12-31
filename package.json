@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Unified MCP gateway for dkz12345.com (NBD, Game Hub, Unfortunately, ClawDrop, PLOS) with Bearer keys and OAuth 2.1",
+  "description": "Unified MCP gateway for dkz12345.com (NBD, Game Hub, Unfortunately, ClawDrop, PLOS, AlgoMind) with Bearer keys and OAuth 2.1",
   "engines": {
     "node": ">=22 <23"
   },

@@ -20,6 +20,7 @@ export interface HubConfig {
     uf: { baseUrl: string; origin: string; adminKey: string };
     clawdrop: { baseUrl: string; origin: string };
     plos: { baseUrl: string; origin: string };
+    algomind: { baseUrl: string; token: string };
   };
 }
 
@@ -52,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): HubConfig {
   const nbdToken = env.NBD_MCP_TOKEN?.trim() || readOptionalFile(env.NBD_MCP_TOKEN_FILE);
   const gamesToken = env.GAME_HUB_MCP_TOKEN?.trim() || readOptionalFile(env.GAME_HUB_MCP_TOKEN_FILE);
   const ufAdminKey = env.UNFORTUNATELY_ADMIN_KEY?.trim() || readOptionalFile(env.UNFORTUNATELY_ADMIN_KEY_FILE);
+  const algomindToken = env.ALGOMIND_MCP_TOKEN?.trim() || readOptionalFile(env.ALGOMIND_MCP_TOKEN_FILE);
 
   return {
     host: env.HOST?.trim() || '127.0.0.1',
@@ -99,6 +101,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): HubConfig {
       plos: {
         baseUrl: (env.PLOS_BASE_URL?.trim() || 'http://127.0.0.1:5100').replace(/\/+$/, ''),
         origin: (env.PLOS_ORIGIN?.trim() || 'https://plos.dkz12345.com').replace(/\/+$/, ''),
+      },
+      algomind: {
+        baseUrl: (env.ALGOMIND_BASE_URL?.trim() || 'http://127.0.0.1:3240').replace(/\/+$/, ''),
+        token: algomindToken,
       },
     },
   };

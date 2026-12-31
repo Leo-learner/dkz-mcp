@@ -1,7 +1,7 @@
-export type SiteId = 'nbd' | 'games' | 'uf' | 'clawdrop' | 'plos';
+export type SiteId = 'nbd' | 'games' | 'uf' | 'clawdrop' | 'plos' | 'algomind';
 export type Scope = 'read' | 'write';
 
-export const ALL_SITES: readonly SiteId[] = ['nbd', 'games', 'uf', 'clawdrop', 'plos'] as const;
+export const ALL_SITES: readonly SiteId[] = ['nbd', 'games', 'uf', 'clawdrop', 'plos', 'algomind'] as const;
 export const ALL_SCOPES: readonly Scope[] = ['read', 'write'] as const;
 
 export const SITE_META: Record<SiteId, { name: string; label: string; domain: string; prefix: string }> = {
@@ -10,6 +10,7 @@ export const SITE_META: Record<SiteId, { name: string; label: string; domain: st
   uf: { name: 'Unfortunately', label: 'Unfortunately 求职日志', domain: 'https://unfortunately.dkz12345.com', prefix: 'uf_' },
   clawdrop: { name: 'ClawDrop', label: 'ClawDrop 空间快传', domain: 'https://clawdrop.dkz12345.com', prefix: 'clawdrop_' },
   plos: { name: 'PLOS', label: 'PLOS 个人学习系统', domain: 'https://plos.dkz12345.com', prefix: 'plos_' },
+  algomind: { name: 'AlgoMind', label: 'AlgoMind 决策算法库', domain: 'https://algomind.dkz12345.com', prefix: 'algomind_' },
 };
 
 export interface Principal {

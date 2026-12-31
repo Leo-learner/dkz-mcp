@@ -1,6 +1,6 @@
 [Unit]
 Description=DKZ12345 Unified MCP Hub (mcp.dkz12345.com)
-After=network.target dkz-auth.service nbd.service game-hub-mcp.service unfortunately.service clawdrop.service plos.service
+After=network.target dkz-auth.service nbd.service game-hub-mcp.service unfortunately.service clawdrop.service plos.service algomind.service
 
 [Service]
 Type=simple
